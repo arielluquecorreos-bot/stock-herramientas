@@ -14,6 +14,8 @@ h1{font-size:20px;margin:0 0 8px}
 input,select,textarea{width:100%;font:inherit;padding:12px;border:1px solid var(--bd);border-radius:10px;background:var(--card);color:var(--tx)}
 .tabs{display:flex;gap:6px;margin-top:8px}
 .tabs button{flex:1;padding:10px;border:1px solid var(--bd);background:var(--card);color:var(--tx);border-radius:10px;font:inherit;font-weight:600}
+.tabs.big button{padding:16px 6px;font-size:15px}
+.tabs.sub button{padding:7px;font-size:14px;font-weight:500}
 .tabs button.on{background:var(--ac);color:#1d1d1b;border-color:var(--ac)}
 main{padding:6px 14px;max-width:640px;margin:auto}
 .card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px;margin:8px 0;display:flex;gap:10px;align-items:center}
@@ -38,33 +40,36 @@ h2{font-size:16px;margin:18px 0 4px;display:flex;justify-content:space-between;a
 </style></head>
 <body>
 <header>
-<h1>🔧 Stock de herramientas</h1><small id="st" style="color:var(--mu);display:block;margin:-4px 0 6px"></small>
+<h1>🔧 Mi taller</h1><small id="st" style="color:var(--mu);display:block;margin:-4px 0 6px"></small>
 <input id="s" type="search" placeholder="Buscar: amoladora, conector 22…" autocomplete="off">
-<div class="tabs"><button id="t1" class="on">Buscar</button><button id="t2">Cajas</button></div>
+<div class="tabs big"><button id="m1" class="on">🧰 Stock de herramientas</button><button id="m3">💲 Precios de materiales</button></div>
+<div class="tabs sub" id="sub"><button id="t1" class="on">Buscar</button><button id="t2">Cajas</button></div>
 </header>
 <main id="m"></main>
 <button class="fab" id="add" aria-label="Agregar">+</button>
 
 <dialog id="di"><div id="df"></div></dialog>
 
+<script src="config.js"></script>
 <script>
-const URL_SCRIPT='https://script.google.com/macros/s/AKfycbw0cBZ57ox68e0HlarfuG64lHylmgy_h40skUdbPamYXc59wsvvEpIBwc99RzjUOU3m/exec';
+const URL_SCRIPT=window.APP_URL||'';
 const KEY='stock-v1';let S,tab=1,q='',timer;
 function load(){try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
-if(!S||!S.items||!S.locs){S={locs:[1,2,3,4,5,6].map(n=>({id:'c'+n,name:'Caja '+n})).concat([{id:'bolso',name:'Bolso de herramientas'}]),items:[]}}}
+if(!S||!S.items||!S.locs){S={locs:[1,2,3,4,5,6].map(n=>({id:'c'+n,name:'Caja '+n})).concat([{id:'bolso',name:'Bolso de herramientas'}]),items:[]}}
+if(!S.prices)S.prices=[]}
 const ON=()=>URL_SCRIPT.startsWith('http');
 function setSt(t){const e=document.getElementById('st');if(e)e.textContent=t}
-const toR=()=>({locs:S.locs.map(l=>l.name),items:S.items.map(i=>({id:i.id,name:i.name,qty:i.qty,loc:locName(i.loc),note:i.note||''}))});
+const toR=()=>({prices:S.prices,locs:S.locs.map(l=>l.name),items:S.items.map(i=>({id:i.id,name:i.name,qty:i.qty,loc:locName(i.loc),note:i.note||''}))});
 function fromR(r){const locs=r.locs.map(n=>({id:n,name:n}));const ids=new Set(locs.map(l=>l.id));
  r.items.forEach(i=>{if(i.loc&&!ids.has(i.loc)){ids.add(i.loc);locs.push({id:i.loc,name:i.loc})}});
- return {locs,items:r.items.map(i=>({id:i.id,name:i.name,qty:i.qty,loc:i.loc||(locs[0]&&locs[0].id)||'',note:i.note||''}))}}
+ return {prices:r.prices?r.prices.map(p=>({id:p.id,mat:p.mat,unit:p.unit,store:p.store,price:+p.price||0,qty:+p.qty||1,date:p.date,prevU:+p.prevU||0})):(S.prices||[]),locs,items:r.items.map(i=>({id:i.id,name:i.name,qty:i.qty,loc:i.loc||(locs[0]&&locs[0].id)||'',note:i.note||''}))}}
 function cache(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 function dirty(v){try{v?localStorage.setItem(KEY+'-d','1'):localStorage.removeItem(KEY+'-d')}catch(e){}}
 function save(){cache();if(ON()){dirty(1);setSt('Guardando…');clearTimeout(timer);timer=setTimeout(push,800)}}
 async function push(){
  setSt('Guardando…');
  try{const r=await fetch(URL_SCRIPT,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(toR())});
-  const j=await r.json();if(j.ok){dirty(0);setSt('✅ Guardado en Google Sheets')}else setSt('⚠️ Error al guardar')}
+  const j=await r.json();if(j.ok){dirty(0);setSt(j.prices?'✅ Guardado en Google Sheets':'✅ Guardado (falta actualizar Code.gs para sincronizar precios)')}else setSt('⚠️ Error al guardar')}
  catch(e){setSt('⚠️ Sin conexión: se guardará en el próximo cambio')}
 }
 async function pull(){
@@ -73,7 +78,7 @@ async function pull(){
  if(d){await push();return}
  setSt('Sincronizando…');
  try{const r=await(await fetch(URL_SCRIPT)).json();
-  if(r.locs.length||r.items.length){S=fromR(r);cache();render();setSt('✅ Sincronizado')}else await push()}
+  if(r.locs.length||r.items.length||(r.prices&&r.prices.length)){S=fromR(r);cache();render();setSt('✅ Sincronizado')}else await push()}
  catch(e){setSt('⚠️ Sin conexión (mostrando datos del celu)')}
 }
 const norm=s=>String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
@@ -83,8 +88,8 @@ const $=id=>document.getElementById(id);
 const uid=()=>Math.random().toString(36).slice(2,9);
 
 function render(){
- $('t1').className=tab==1?'on':'';$('t2').className=tab==2?'on':'';
- $('s').style.display=tab==1?'':'none';
+ $('t1').className=tab==1?'on':'';$('t2').className=tab==2?'on':'';$('m1').className=tab!=3?'on':'';$('m3').className=tab==3?'on':'';$('sub').style.display=tab==3?'none':'';
+ $('s').style.display=tab==2?'none':'';$('s').placeholder=tab==3?'Buscar material o negocio…':'Buscar: amoladora, conector 22…';
  const m=$('m');
  if(tab==1){
   const toks=norm(q).split(/\s+/).filter(Boolean);
@@ -93,7 +98,7 @@ function render(){
   if(!S.items.length){m.innerHTML='<div class="empty">Todavía no cargaste nada.<br>Tocá el <b>+</b> para agregar tu primer ítem.</div>';return}
   if(!list.length){m.innerHTML='<div class="empty">No encontré "'+esc(q)+'".<br>Tocá el + para agregarlo.</div>';return}
   m.innerHTML=list.map(i=>`<div class="card"><div class="nm" data-e="${i.id}"><b>${esc(i.name)}</b><span class="loc">📦 ${esc(locName(i.loc))}</span>${i.note?`<br><small>${esc(i.note)}</small>`:''}</div><div class="q"><button data-m="${i.id}">−</button><span>${i.qty}</span><button data-p="${i.id}">+</button></div></div>`).join('');
- }else{
+ }else if(tab==3){renderP()}else{
   let h='';
   S.locs.forEach(l=>{
    const its=S.items.filter(i=>i.loc===l.id).sort((a,b)=>a.name.localeCompare(b.name));
@@ -137,6 +142,64 @@ function locForm(id){
   S.locs=S.locs.filter(x=>x.id!==id);save();$('di').close();render()};
  $('ls').onclick=()=>{const n=$('ln').value.trim();if(!n)return;
   if(id)l.name=n;else S.locs.push({id:uid(),name:n});save();$('di').close();render()};
+}
+
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const days=s=>Math.floor((new Date(today())-new Date(s))/864e5);
+const up=p=>p.price/(p.qty||1);
+const $$=n=>new Intl.NumberFormat('es-AR',{style:'currency',currency:'ARS',maximumFractionDigits:2}).format(n);
+function groups(){const g={};S.prices.forEach(p=>{const k=norm(p.mat);(g[k]=g[k]||{name:p.mat,unit:p.unit,qs:[]}).qs.push(p)});return Object.values(g).sort((a,b)=>a.name.localeCompare(b.name))}
+function renderP(){
+ const toks=norm(q).split(/\s+/).filter(Boolean);
+ const gs=groups().filter(g=>{const t=norm(g.name+' '+g.qs.map(x=>x.store).join(' '));return toks.every(k=>t.includes(k))});
+ const old=S.prices.filter(p=>days(p.date)>30).length;
+ let h='';
+ if(!S.prices.length){$('m').innerHTML='<div class="empty">Todavía no cargaste precios.<br>Tocá el <b>+</b> y cargá un material con el precio de un negocio.</div>';return}
+ if(old)h+='<div class="card" style="background:rgba(240,180,41,.2)">⏰ '+old+' precio'+(old>1?'s':'')+' con más de 30 días. Tocalos para actualizar.</div>';
+ if(!gs.length)h+='<div class="empty">No encontré "'+esc(q)+'".<br>Tocá el + para cargarlo.</div>';
+ h+=gs.map(g=>{
+  const qs=g.qs.slice().sort((a,b)=>up(a)-up(b)),best=up(qs[0]);
+  return '<div class="card" style="display:block"><b>'+esc(g.name)+'</b> <small>precio por '+esc(g.unit)+'</small>'+
+  qs.map((p,i)=>{const u=up(p),d=days(p.date),ch=p.prevU?Math.round((u/p.prevU-1)*100):0;
+   return '<div class="li" data-pe="'+p.id+'" style="align-items:center"><span>'+(i==0&&qs.length>1?'🏆 ':'')+esc(p.store)+'<br><small'+(d>30?' style="color:var(--bad)"':'')+'>'+(d<=0?'hoy':'hace '+d+' d')+(p.qty>1?' · '+$$(p.price)+' por '+p.qty:'')+(ch?' · '+(ch>0?'▲':'▼')+Math.abs(ch)+'%':'')+'</small></span><span style="text-align:right"><b'+(i==0&&qs.length>1?' style="color:#2e9d5b"':'')+'>'+$$(u)+'</b>'+(i>0?'<br><small>+'+Math.round((u/best-1)*100)+'%</small>':'')+'</span></div>'}).join('')+
+  '<div class="row" style="margin-top:8px"><button class="btn" data-pn="'+esc(g.name)+'">+ Precio en otro negocio</button></div></div>'}).join('');
+ $('m').innerHTML=h;
+}
+function priceForm(id,matName){
+ const p=id?S.prices.find(x=>x.id===id):{mat:matName||q||'',unit:'metro',store:'',price:'',qty:1};
+ const units=['metro','unidad','barra','rollo','kg','litro','caja','bolsa'];
+ const opt=a=>[...new Set(a)].map(v=>'<option value="'+esc(v)+'">').join('');
+ $('df').innerHTML='<h3 style="margin:0">'+(id?'Editar precio':'Nuevo precio')+'</h3>'+
+ '<label>Material</label><input id="pm" list="dm" value="'+esc(p.mat)+'" placeholder="Ej: Cable 1x2.5 mm"><datalist id="dm">'+opt(S.prices.map(x=>x.mat))+'</datalist>'+
+ '<label>Se compara por</label><select id="pu">'+units.map(u=>'<option'+(u==p.unit?' selected':'')+'>'+u+'</option>').join('')+'</select>'+
+ '<label>Negocio</label><input id="ps" list="ds" value="'+esc(p.store)+'" placeholder="Ej: AMC"><datalist id="ds">'+opt(S.prices.map(x=>x.store))+'</datalist>'+
+ '<label>Precio que te pasaron ($)</label><input id="pp" type="number" inputmode="decimal" step="any" min="0" value="'+p.price+'">'+
+ '<label>Cantidad que trae ese precio</label><input id="pq" type="number" inputmode="decimal" step="any" min="0.01" value="'+p.qty+'">'+
+ '<small style="color:var(--mu)">Si el precio es por metro o por unidad, dejá 1. Si es un rollo de 100 m, poné 100.</small>'+
+ '<div class="row"><button class="btn" id="fc">Cancelar</button>'+(id?'<button class="btn d" id="fd">Borrar</button>':'')+'<button class="btn p" id="fs">Guardar</button></div>'+
+ (id?'<div class="row"><button class="btn" id="fk">✓ Sigue igual (actualizar fecha)</button></div>':'');
+ $('di').showModal();
+ const sync=()=>{const m=S.prices.find(x=>norm(x.mat)==norm($('pm').value)&&x.id!==id);$('pu').disabled=!!m;if(m)$('pu').value=m.unit};
+ $('pm').oninput=sync;sync();
+ $('fc').onclick=()=>$('di').close();
+ if(id){
+  $('fd').onclick=()=>{S.prices=S.prices.filter(x=>x.id!==id);save();$('di').close();render()};
+  $('fk').onclick=()=>{p.date=today();save();$('di').close();render()};
+ }
+ $('fs').onclick=()=>{
+  const mat=$('pm').value.trim(),store=$('ps').value.trim(),price=parseFloat($('pp').value),qty=parseFloat($('pq').value)||1;
+  if(!mat){$('pm').focus();return}if(!store){$('ps').focus();return}if(isNaN(price)||price<0){$('pp').focus();return}
+  const ex=S.prices.find(x=>norm(x.mat)==norm(mat)&&x.id!==id);
+  const unit=ex?ex.unit:$('pu').value;
+  const dup=S.prices.find(x=>norm(x.mat)==norm(mat)&&norm(x.store)==norm(store)&&x.id!==id);
+  const t=id?p:dup,r=t||{id:uid()},nu=price/qty;
+  const changed=!t||Math.abs(up(t)-nu)>1e-4;
+  if(t&&changed)r.prevU=up(t);
+  Object.assign(r,{mat:mat,unit:unit,store:store,price:price,qty:qty});
+  if(changed||!id)r.date=today();
+  if(!t)S.prices.push(r);
+  save();$('di').close();render();
+ };
 }
 
 function labelForm(id){
@@ -184,22 +247,24 @@ function makeLabel(l,w,h,q){
 }
 
 document.addEventListener('click',e=>{
- const t=e.target.closest('[data-m],[data-p],[data-e],[data-l],[data-b]');
+ const t=e.target.closest('[data-m],[data-p],[data-e],[data-l],[data-b],[data-pe],[data-pn]');
  if(t){
   const d=t.dataset;
   if(d.m||d.p){const it=S.items.find(i=>i.id==(d.m||d.p));it.qty=Math.max(0,it.qty+(d.p?1:-1));save();render();return}
   if(d.e){itemForm(d.e);return}
   if(d.l){locForm(d.l);return}
   if(d.b){labelForm(d.b);return}
+  if(d.pe){priceForm(d.pe);return}
+  if('pn' in d){priceForm(null,d.pn);return}
  }
  if(e.target.id=='nl')locForm();
  if(e.target.id=='bx'){const v=JSON.stringify(S);$('bk').value=v;$('bk').select();try{navigator.clipboard.writeText(v)}catch(x){}}
- if(e.target.id=='bi'){try{const o=JSON.parse($('bk').value);if(o.items&&o.locs){S=o;save();render();$('bi').textContent='¡Restaurado!'}else throw 0}catch(x){$('bi').textContent='Respaldo inválido'}}
+ if(e.target.id=='bi'){try{const o=JSON.parse($('bk').value);if(o.items&&o.locs){S=o;if(!S.prices)S.prices=[];save();render();$('bi').textContent='¡Restaurado!'}else throw 0}catch(x){$('bi').textContent='Respaldo inválido'}}
 });
 $('s').oninput=e=>{q=e.target.value;render()};
-$('t1').onclick=()=>{tab=1;render()};
-$('t2').onclick=()=>{tab=2;render()};
-$('add').onclick=()=>itemForm();
+let lastS=1;const go=n=>{if(n!=3)lastS=n;tab=n;q='';$('s').value='';render()};
+$('t1').onclick=()=>go(1);$('t2').onclick=()=>go(2);$('m1').onclick=()=>go(lastS);$('m3').onclick=()=>go(3);
+$('add').onclick=()=>tab==3?priceForm():itemForm();
 load();render();pull();
 </script>
 </body></html>
